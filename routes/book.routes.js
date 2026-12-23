@@ -10,12 +10,20 @@ const {
   deleteBook
 } = require('../controllers/book.controller');
 
+// ייבוא ה־Middlewares להרשאות
+const { checkAuth, checkAdmin } = require('../middlewares/auth.middleware');
+
+// נתיבים פתוחים לכולם (צפייה בספרים)
 router.get('/', getAllBooks);
 router.get('/:code', getBookByCode);
-router.post('/', addBook);
-router.put('/:code', updateBook);
-router.patch('/:code/borrow', borrowBook);
-router.patch('/:code/return', returnBook);
-router.delete('/:code', deleteBook);
+
+// נתיבים הדורשים הרשאת מנהל (הוספה, עדכון ומחיקה)
+router.post('/', checkAuth, checkAdmin, addBook);
+router.put('/:code', checkAuth, checkAdmin, updateBook);
+router.delete('/:code', checkAuth, checkAdmin, deleteBook);
+
+// נתיבים הדורשים אימות משתמש (השאלה והחזרה)
+router.patch('/:code/borrow', checkAuth, borrowBook);
+router.patch('/:code/return', checkAuth, returnBook);
 
 module.exports = router;

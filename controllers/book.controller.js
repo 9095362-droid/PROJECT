@@ -1,133 +1,103 @@
-const { books, users } = require('../db');
+const Book = require('../models/book.model');
 
-const getAllBooks = (req, res) => {
-  let { page = 1, limit = 5, name } = req.query;
-  page = parseInt(page);
-  limit = parseInt(limit);
-  
-  let resultBooks = [...books];
-  
-  if (name) {
-    resultBooks = resultBooks.filter(book => book.name.includes(name));
+const getAllBooks = async (req, res, next) => {
+  try {
+    const books = await Book.find();
+    res.json(books);
+  } catch (err) {
+    next(err);
   }
-  
-  const startIndex = (page - 1) * limit;
-  const paginatedBooks = resultBooks.slice(startIndex, startIndex + limit);
-  
-  res.json({
-    totalItems: resultBooks.length,
-    currentPage: page,
-    totalPages: Math.ceil(resultBooks.length / limit),
-    books: paginatedBooks
-  });
 };
 
-const getBookByCode = (req, res) => {
-  const code = parseInt(req.params.code);
-  const book = books.find(b => b.code === code);
-  
-  if (!book) {
-    return res.status(404).json({ error: 'שגיאה: ספר עם קוד זה לא נמצא במערכת.' });
-  }
-  
-  res.json(book);
-};
-
-const addBook = (req, res) => {
-  const newBook = req.body;
-  books.push(newBook);
-  res.status(201).json({ message: 'הספר נוסף בהצלחה', newBook });
-};
-
-const updateBook = (req, res) => {
-  const code = parseInt(req.params.code);
-  const bookIndex = books.findIndex(b => b.code === code);
-  
-  if (bookIndex === -1) {
-    return res.status(404).json({ error: 'שגיאה: ספר עם קוד זה לא נמצא לצורך עדכון.' });
-  }
-
-  const { isBorrowed, questions, borrowReturnHistory, borrowUserHistory, ...updateData } = req.body;
-  
-  books[bookIndex] = {
-    ...books[bookIndex],
-    ...updateData
-  };
-
-  res.json({ message: 'הספר עודכן בהצלחה', book: books[bookIndex] });
-}
-
-const borrowBook = (req, res) => {
-  const code = parseInt(req.params.code);
-  const { userCode } = req.body;
-  
-  const book = books.find(b => b.code === code);
-  if (!book) {
-    return res.status(404).json({ error: 'שגיאה: ספר לא נמצא.' });
-  }
-
-  if (book.isBorrowed) {
-    return res.status(400).json({ error: 'שגיאה: הספר כבר מושאל.' });
-  }
-
-  const user = users.find(u => u.code === userCode);
-  if (!user) {
-    return res.status(404).json({ error: 'שגיאה: משתמש לא נמצא.' });
-  }
-
-  book.isBorrowed = true;
-  const currentDate = new Date().toISOString().split('T')[0];
-  
-  book.borrowUserHistory.push({
-    borrowDate: currentDate,
-    userCode: userCode
-  });
-
-  user.borrowedBooks.push(book.code);
-
-  res.json({ message: 'הספר הושאל בהצלחה', book, user });
-};
-
-const returnBook = (req, res) => {
-  const code = parseInt(req.params.code);
-  const { userCode } = req.body;
-  
-  const book = books.find(b => b.code === code);
-  if (!book) {
-    return res.status(404).json({ error: 'שגיאה: ספר לא נמצא.' });
-  }
-
-  book.isBorrowed = false;
-
-  if (userCode) {
-    const user = users.find(u => u.code === userCode);
-    if (user) {
-      user.borrowedBooks = user.borrowedBooks.filter(c => c !== code);
+const getBookById = async (req, res, next) => {
+  try {
+    const book = await Book.findById(req.params.id);
+    if (!book) {
+      const error = new Error('הספר המבוקש לא נמצא במערכת');
+      error.status = 404;
+      return next(error);
     }
+    res.json(book);
+  } catch (err) {
+    next(err);
   }
-  
-  res.json({ message: 'הספר הוחזר בהצלחה', book });
+};
+
+const createBook = async (req, res, next) => {
+  try {
+    const { name, price, reviews, author } = req.body;
+    const newBook = new Book({ name, price, reviews, author });
+    await newBook.save();
+    res.status(201).json({ message: 'הספר נוסף בהצלחה', book: newBook });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateBook = async (req, res, next) => {
+  try {
+    const updatedBook = await Book.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true, runValidators: true }
+    );
+    if (!updatedBook) {
+      const error = new Error('הספר לעדכון לא נמצא');
+      error.status = 404;
+      return next(error);
+    }
+    res.json({ message: 'הספר עודכן בהצלחה', book: updatedBook });
+  } catch (err) {
+    next(err);
+  }
 };
 
 // מחיקת ספר
-const deleteBook = (req, res) => {
-  const code = parseInt(req.params.code);
-  const bookIndex = books.findIndex(b => b.code === code);
-  
-  if (bookIndex === -1) {
-    return res.status(404).json({ error: 'שגיאה: ספר לא נמצא.' });
+const deleteBook = async (req, res, next) => {
+  try {
+    const deletedBook = await Book.findByIdAndDelete(req.params.id);
+    if (!deletedBook) {
+      const error = new Error('הספר למחיקה לא נמצא');
+      error.status = 404;
+      return next(error);
+    }
+    res.json({ message: 'הספר נמחק בהצלחה' });
+  } catch (err) {
+    next(err);
   }
-
-  const deletedBook = books.splice(bookIndex, 1);
-  res.json({ message: 'הספר נמחק בהצלחה', deletedBook });
 };
 
 module.exports = {
   getAllBooks,
-  getBookByCode,
-  addBook,
+  getBookById,
+  createBook,
   updateBook,
-  borrowBook,
-  returnBook,
   deleteBook
+};
+
+// בתוך controllers/book.controller.js
+const borrowBook = async (req, res, next) => {
+  try {
+    const { bookId } = req.params;
+    const userId = req.body.userId || req.user.id;
+
+    if (req.user.id !== userId && !req.user.isAdmin) {
+      return res.status(403).json({ message: 'אין הרשאה לבצע השאלה עבור משתמש אחר.' });
+    }
+
+    const User = require('../models/user.model');
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: 'משתמש לא נמצא' });
+    }
+
+    if (!user.borrowedBooks.includes(bookId)) {
+      user.borrowedBooks.push(bookId);
+      await user.save();
+    }
+
+    res.json({ message: 'הספר הושאל בהצלחה', user });
+  } catch (err) {
+    next(err);
+  }
 };
